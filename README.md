@@ -71,7 +71,6 @@ Update `frontend/.env`:
 
 ```env
 VITE_API_URL=http://localhost:5000/api
-VITE_SERVER_URL=http://localhost:5000
 ```
 
 Start the frontend:
@@ -90,4 +89,51 @@ Visit `http://localhost:5173`
 - Shared links remain active until they expire or the source file is deleted.
 - Password-protected shares require the password before preview or download.
 - To use a cloud provider later, you can replace the Multer local storage layer with Cloudinary.
+
+## Render Deployment
+
+This repo is now set up to deploy on Render as a single `Web Service`:
+
+- Render builds the Vite frontend.
+- Express serves the built frontend in production.
+- API and frontend run from the same domain, so deployment is simpler.
+
+### Before You Deploy
+
+- The app stores uploads in `backend/uploads`.
+- On Render, local disk is ephemeral unless you attach a persistent disk.
+- For reliable file storage in production, either:
+  - add a Render persistent disk mounted for the backend service, or
+  - switch uploads to Cloudinary later.
+
+### Files Added For Render
+
+- `render.yaml`
+
+### Deploy Steps
+
+1. Push your latest changes to GitHub.
+2. In Render, choose `New +` -> `Blueprint`.
+3. Select your GitHub repo.
+4. Render will detect `render.yaml`.
+5. Fill in these environment variables in Render:
+
+```env
+MONGODB_URI=your-mongodb-atlas-uri
+JWT_SECRET=your-long-random-secret
+JWT_EXPIRES_IN=7d
+SHARE_ACCESS_SECRET=your-second-long-random-secret
+SHARE_ACCESS_EXPIRES_IN=15m
+CLIENT_URL=https://your-render-service.onrender.com
+MAX_FILE_SIZE_MB=50
+NODE_ENV=production
+VITE_API_URL=/api
+```
+
+6. Deploy.
+
+### After First Deploy
+
+- Update `CLIENT_URL` in Render to your real Render app URL if needed.
+- If you use local uploads, attach a persistent disk for the `backend/uploads` folder strategy or switch to cloud storage.
 
