@@ -28,6 +28,19 @@ const fileSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    storageProvider: {
+      type: String,
+      enum: ["local", "cloudinary"],
+      default: "cloudinary",
+    },
+    cloudinaryPublicId: {
+      type: String,
+      default: null,
+    },
+    cloudinaryUrl: {
+      type: String,
+      default: null,
+    },
     mimeType: {
       type: String,
       required: true,
@@ -56,4 +69,3 @@ fileSchema.index({
 });
 
 export default mongoose.model("File", fileSchema);
-

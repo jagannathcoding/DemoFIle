@@ -3,7 +3,15 @@ import fs from "fs";
 import File from "../models/File.js";
 import Folder from "../models/Folder.js";
 import Share from "../models/Share.js";
-import { deleteLocalFile, getPreviewType, resolveStoragePath } from "../utils/files.js";
+import {
+  deleteLocalFile,
+  getPreviewType,
+  isCloudinaryFile,
+  isStoredFileAvailable,
+  pipeRemoteFileToResponse,
+  resolveStoragePath,
+} from "../utils/files.js";
+import { deleteFromCloudinary, uploadBufferToCloudinary } from "../utils/cloudinaryStorage.js";
 
 const buildFileQuery = (userId, search, folder) => {
   const query = { owner: userId };
@@ -40,13 +48,18 @@ export const uploadFiles = async (req, res) => {
     }
   }
 
-  const payload = req.files.map((file) => ({
+  const uploadedFiles = await Promise.all(req.files.map((file) => uploadBufferToCloudinary(file)));
+
+  const payload = req.files.map((file, index) => ({
     owner: req.user._id,
     folder: folder?._id || null,
     originalName: file.originalname,
     displayName: file.originalname,
-    storageName: file.filename,
-    storagePath: file.path,
+    storageName: uploadedFiles[index].public_id,
+    storagePath: uploadedFiles[index].secure_url,
+    storageProvider: "cloudinary",
+    cloudinaryPublicId: uploadedFiles[index].public_id,
+    cloudinaryUrl: uploadedFiles[index].secure_url,
     mimeType: file.mimetype,
     size: file.size,
     category: category.trim() || "General",
@@ -80,7 +93,7 @@ export const getFiles = async (req, res) => {
   res.json(
     files.map((file) => ({
       ...file.toObject(),
-      isAvailable: fs.existsSync(resolveStoragePath(file.storagePath)),
+      isAvailable: isStoredFileAvailable(file),
       previewType: getPreviewType(file.mimeType),
       activeShare: shareMap.has(String(file._id))
         ? {
@@ -138,7 +151,11 @@ export const deleteFile = async (req, res) => {
   }
 
   await Share.deleteMany({ file: file._id, owner: req.user._id });
-  deleteLocalFile(file.storagePath);
+  if (isCloudinaryFile(file)) {
+    await deleteFromCloudinary(file.cloudinaryPublicId, file.mimeType);
+  } else {
+    deleteLocalFile(file.storagePath);
+  }
   await file.deleteOne();
 
   res.json({ message: "File deleted" });
@@ -146,12 +163,17 @@ export const deleteFile = async (req, res) => {
 
 export const previewOwnedFile = async (req, res) => {
   const file = await File.findOne({ _id: req.params.id, owner: req.user._id });
-  const resolvedPath = file ? resolveStoragePath(file.storagePath) : "";
 
-  if (!file || !fs.existsSync(resolvedPath)) {
+  if (!file || !isStoredFileAvailable(file)) {
     return res.status(404).json({ message: "File not found" });
   }
 
+  if (isCloudinaryFile(file)) {
+    await pipeRemoteFileToResponse(file, res, "inline");
+    return;
+  }
+
+  const resolvedPath = resolveStoragePath(file.storagePath);
   res.setHeader("Content-Type", file.mimeType);
   res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(file.displayName)}"`);
   fs.createReadStream(resolvedPath).pipe(res);
@@ -159,11 +181,16 @@ export const previewOwnedFile = async (req, res) => {
 
 export const downloadOwnedFile = async (req, res) => {
   const file = await File.findOne({ _id: req.params.id, owner: req.user._id });
-  const resolvedPath = file ? resolveStoragePath(file.storagePath) : "";
 
-  if (!file || !fs.existsSync(resolvedPath)) {
+  if (!file || !isStoredFileAvailable(file)) {
     return res.status(404).json({ message: "File not found" });
   }
 
+  if (isCloudinaryFile(file)) {
+    await pipeRemoteFileToResponse(file, res, "attachment");
+    return;
+  }
+
+  const resolvedPath = resolveStoragePath(file.storagePath);
   res.download(resolvedPath, file.displayName);
 };

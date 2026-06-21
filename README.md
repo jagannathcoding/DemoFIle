@@ -1,6 +1,6 @@
 # Cloud File Sharing Web App
 
-A complete full-stack file sharing app built with React + Vite, Tailwind CSS, Node.js/Express, MongoDB, JWT auth, and Multer local uploads.
+A complete full-stack file sharing app built with React + Vite, Tailwind CSS, Node.js/Express, MongoDB, JWT auth, and Cloudinary-backed uploads.
 
 ## Features
 
@@ -51,6 +51,9 @@ SHARE_ACCESS_SECRET=replace-with-another-long-random-secret
 SHARE_ACCESS_EXPIRES_IN=15m
 CLIENT_URL=http://localhost:5173
 MAX_FILE_SIZE_MB=50
+CLOUDINARY_CLOUD_NAME=your-cloudinary-cloud-name
+CLOUDINARY_API_KEY=your-cloudinary-api-key
+CLOUDINARY_API_SECRET=your-cloudinary-api-secret
 ```
 
 Start the backend:
@@ -85,10 +88,18 @@ Visit `http://localhost:5173`
 
 ## Notes
 
-- Uploaded files are stored locally in `backend/uploads`.
+- New uploads are stored in Cloudinary.
 - Shared links remain active until they expire or the source file is deleted.
 - Password-protected shares require the password before preview or download.
-- To use a cloud provider later, you can replace the Multer local storage layer with Cloudinary.
+- Older local-only file records may still show as missing until they are re-uploaded or deleted.
+
+## Cloudinary Setup
+
+Create a Cloudinary account and collect:
+
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
 
 ## Render Deployment
 
@@ -100,11 +111,9 @@ This repo is now set up to deploy on Render as a single `Web Service`:
 
 ### Before You Deploy
 
-- The app stores uploads in `backend/uploads`.
-- On Render, local disk is ephemeral unless you attach a persistent disk.
-- For reliable file storage in production, either:
-  - add a Render persistent disk mounted for the backend service, or
-  - switch uploads to Cloudinary later.
+- New uploads use Cloudinary and are safe across redeploys.
+- Existing database rows created from old local storage may still reference missing files.
+- Re-upload or delete those stale records after deployment.
 
 ### Files Added For Render
 
@@ -128,6 +137,9 @@ CLIENT_URL=https://your-render-service.onrender.com
 MAX_FILE_SIZE_MB=50
 NODE_ENV=production
 VITE_API_URL=/api
+CLOUDINARY_CLOUD_NAME=your-cloudinary-cloud-name
+CLOUDINARY_API_KEY=your-cloudinary-api-key
+CLOUDINARY_API_SECRET=your-cloudinary-api-secret
 ```
 
 6. Deploy.
@@ -135,5 +147,4 @@ VITE_API_URL=/api
 ### After First Deploy
 
 - Update `CLIENT_URL` in Render to your real Render app URL if needed.
-- If you use local uploads, attach a persistent disk for the `backend/uploads` folder strategy or switch to cloud storage.
-
+- Re-upload any older local-only files you still need in production.

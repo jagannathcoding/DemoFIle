@@ -1,11 +1,16 @@
 import bcrypt from "bcryptjs";
 import fs from "fs";
-import path from "path";
 import { nanoid } from "nanoid";
 import File from "../models/File.js";
 import Share from "../models/Share.js";
 import { generateShareAccessToken, verifyShareAccessToken } from "../utils/tokens.js";
-import { getPreviewType, resolveStoragePath } from "../utils/files.js";
+import {
+  getPreviewType,
+  isCloudinaryFile,
+  isStoredFileAvailable,
+  pipeRemoteFileToResponse,
+  resolveStoragePath,
+} from "../utils/files.js";
 
 const isExpired = (share) => share.expiresAt && new Date(share.expiresAt) < new Date();
 
@@ -145,12 +150,17 @@ const getValidatedShare = async (req) => {
 export const streamPublicShare = async (req, res) => {
   try {
     const share = await getValidatedShare(req);
-    const filePath = resolveStoragePath(share.file.storagePath);
 
-    if (!fs.existsSync(filePath)) {
+    if (!isStoredFileAvailable(share.file)) {
       return res.status(404).json({ message: "File missing on disk" });
     }
 
+    if (isCloudinaryFile(share.file)) {
+      await pipeRemoteFileToResponse(share.file, res, "inline");
+      return;
+    }
+
+    const filePath = resolveStoragePath(share.file.storagePath);
     res.setHeader("Content-Type", share.file.mimeType);
     res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(share.file.displayName)}"`);
     fs.createReadStream(filePath).pipe(res);
@@ -162,12 +172,17 @@ export const streamPublicShare = async (req, res) => {
 export const downloadPublicShare = async (req, res) => {
   try {
     const share = await getValidatedShare(req);
-    const filePath = resolveStoragePath(share.file.storagePath);
 
-    if (!fs.existsSync(filePath)) {
+    if (!isStoredFileAvailable(share.file)) {
       return res.status(404).json({ message: "File missing on disk" });
     }
 
+    if (isCloudinaryFile(share.file)) {
+      await pipeRemoteFileToResponse(share.file, res, "attachment");
+      return;
+    }
+
+    const filePath = resolveStoragePath(share.file.storagePath);
     res.download(filePath, share.file.displayName);
   } catch (_error) {
     res.status(401).json({ message: "Invalid share access token" });

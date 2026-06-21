@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { Readable } from "stream";
 
 export const deleteLocalFile = (storagePath) => {
   const resolvedPath = resolveStoragePath(storagePath);
@@ -34,6 +35,26 @@ export const resolveStoragePath = (storagePath) => {
   }
 
   return path.isAbsolute(normalizedInput) ? normalizedInput : path.resolve(normalizedInput);
+};
+
+export const isCloudinaryFile = (file) => file?.storageProvider === "cloudinary" && Boolean(file?.cloudinaryUrl);
+
+export const isStoredFileAvailable = (file) => {
+  if (!file) return false;
+  if (isCloudinaryFile(file)) return true;
+  return fs.existsSync(resolveStoragePath(file.storagePath));
+};
+
+export const pipeRemoteFileToResponse = async (file, res, disposition = "inline") => {
+  const response = await fetch(file.cloudinaryUrl);
+
+  if (!response.ok || !response.body) {
+    throw new Error("Remote file unavailable");
+  }
+
+  res.setHeader("Content-Type", file.mimeType);
+  res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(file.displayName)}"`);
+  Readable.fromWeb(response.body).pipe(res);
 };
 
 export const getPreviewType = (mimeType) => {
